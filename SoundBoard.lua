@@ -4,7 +4,7 @@
 -- ==========================================================================
 local SB = {}
 SB.name    = "SoundBoard"
-SB.version = "1.0.0"
+SB.version = "1.0.1"
 
 ---------------------------------------------------------------------------
 -- Saved Variables
@@ -573,7 +573,7 @@ local function OnAddonLoaded(eventCode, addonName)
     if addonName ~= SB.name then return end
     EVENT_MANAGER:UnregisterForEvent(SB.name, EVENT_ADD_ON_LOADED)
 
-    sv = ZO_SavedVars:NewAccountWide("SoundBoardSV", 1, nil, defaults)
+    sv = ZO_SavedVars:NewAccountWide("SoundBoardSV", 1, GetWorldName(), defaults)
 
     RegisterSlash()
 
