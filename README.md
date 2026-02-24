@@ -15,9 +15,13 @@ Browse, search and play all 853+ in-game sounds from the `SOUNDS` table. Quickly
 - **Usage snippet** - Clicking a sound name prints the `PlaySound(SOUNDS.KEY)` code to chat for easy copy
 - **Volume slider** - Adjust UI sound volume for testing (auto-restores when window closes)
 - **Mute Others** - One-click mute for Music, Ambient, SFX, VO, and Footsteps so you only hear UI sounds. Restores automatically on close.
+- **Play Again / Play Next** - Navigate through the sound list without clicking each entry. Shows the currently playing sound name.
+- **Keybindings** - Bind "Play Again" and "Play Next" to any key via ESO Settings > Keybindings > SoundBoard
 
+![SoundBoard UI](images/Soundboard_Navigation.jpg)
 ![SoundBoard with MUTE](images/Soundboard_with_sound.jpg)
 ![SoundBoard MUTED](images/Soundboard_muted.jpg)
+![Keybindings](images/Soundboard_Keybindings.jpg)
 
 ## Installation
 

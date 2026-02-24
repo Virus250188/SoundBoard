@@ -4,7 +4,7 @@
 -- ==========================================================================
 local SB = {}
 SB.name    = "SoundBoard"
-SB.version = "1.0.1"
+SB.version = "1.1.0"
 
 ---------------------------------------------------------------------------
 -- Saved Variables
@@ -46,6 +46,9 @@ local originalVolume = nil  -- saved UI volume, restored on window close
 local originalOtherVolumes = nil  -- saved other audio volumes, restored on close
 local isMuted = false
 local muteBtnRef = nil  -- reference for updating mute button appearance
+local filteredSounds = {}    -- current filtered list of { key, soundId }
+local currentPlayIndex = 0   -- last played index in filteredSounds
+local nowPlayingLabel = nil  -- reference to "now playing" label in UI
 
 ---------------------------------------------------------------------------
 -- Collect and sort all SOUNDS entries
@@ -154,8 +157,10 @@ local function CreateRow(parent, index, entry)
     end)
     playBtn:SetHandler("OnMouseUp", function(self, mouseButton, upInside)
         if upInside and mouseButton == MOUSE_BUTTON_INDEX_LEFT then
+            currentPlayIndex = index
             PlaySound(entry.soundId)
             d("|cFFD700[SoundBoard]|r \226\150\182 |c00BFFF" .. entry.key .. "|r  =  \"" .. entry.soundId .. "\"")
+            if nowPlayingLabel then nowPlayingLabel:SetText(entry.key) end
         end
     end)
 
@@ -163,9 +168,11 @@ local function CreateRow(parent, index, entry)
     nameLabel:SetMouseEnabled(true)
     nameLabel:SetHandler("OnMouseUp", function(self, mouseButton, upInside)
         if upInside and mouseButton == MOUSE_BUTTON_INDEX_LEFT then
+            currentPlayIndex = index
             PlaySound(entry.soundId)
             d("|cFFD700[SoundBoard]|r \226\150\182 |c00BFFF" .. entry.key .. "|r  =  \"" .. entry.soundId .. "\"")
             d("|c999999  Usage:|r PlaySound(SOUNDS." .. entry.key .. ")")
+            if nowPlayingLabel then nowPlayingLabel:SetText(entry.key) end
         end
     end)
     nameLabel:SetHandler("OnMouseEnter", function(self)
@@ -190,6 +197,8 @@ local function RebuildRows()
         visibleRows[i] = nil
     end
     visibleRows = {}
+    filteredSounds = {}
+    currentPlayIndex = 0
 
     if not scrollChild then return end
 
@@ -201,6 +210,7 @@ local function RebuildRows()
            entry.soundId:upper():find(filter, 1, true) or
            GetCategory(entry.key):upper():find(filter, 1, true) then
             index = index + 1
+            filteredSounds[#filteredSounds + 1] = entry
             if index <= MAX_VISIBLE then
                 local row = CreateRow(scrollChild, index, entry)
                 visibleRows[#visibleRows + 1] = row
@@ -256,6 +266,32 @@ local function RestoreVolume()
         muteBtnRef:SetText("MUTE")
         muteBtnRef:SetColor(0.7, 0.7, 0.7, 1)
     end
+end
+
+---------------------------------------------------------------------------
+-- Play Again / Play Next (global for keybindings)
+---------------------------------------------------------------------------
+function SoundBoard_PlayAgain()
+    if currentPlayIndex <= 0 or currentPlayIndex > #filteredSounds then
+        d("|cFFD700[SoundBoard]|r No sound selected. Click a sound first.")
+        return
+    end
+    local entry = filteredSounds[currentPlayIndex]
+    PlaySound(entry.soundId)
+    d("|cFFD700[SoundBoard]|r \226\150\182 |c00BFFF" .. entry.key .. "|r  (again)")
+end
+
+function SoundBoard_PlayNext()
+    if #filteredSounds == 0 then
+        d("|cFFD700[SoundBoard]|r No sounds in list.")
+        return
+    end
+    currentPlayIndex = currentPlayIndex + 1
+    if currentPlayIndex > #filteredSounds then currentPlayIndex = 1 end
+    local entry = filteredSounds[currentPlayIndex]
+    PlaySound(entry.soundId)
+    d("|cFFD700[SoundBoard]|r \226\150\182 |c00BFFF" .. entry.key .. "|r  [" .. currentPlayIndex .. "/" .. #filteredSounds .. "]")
+    if nowPlayingLabel then nowPlayingLabel:SetText(entry.key) end
 end
 
 ---------------------------------------------------------------------------
@@ -484,8 +520,59 @@ local function CreateWindow()
         SetSetting(SETTING_TYPE_AUDIO, AUDIO_SETTING_UI_VOLUME, tostring(vol))
     end)
 
+    -- Navigation row (Play Again / Now Playing / Play Next)
+    local NAV_ROW_H = 24
+    local navRow = WINDOW_MANAGER:CreateControl(nil, mainWindow, CT_CONTROL)
+    navRow:SetDimensions(w - PAD * 2, NAV_ROW_H)
+    navRow:SetAnchor(TOPLEFT, volRow, BOTTOMLEFT, 0, 4)
+
+    local navBg = WINDOW_MANAGER:CreateControl(nil, navRow, CT_BACKDROP)
+    navBg:SetAnchorFill(navRow)
+    navBg:SetCenterColor(0.08, 0.08, 0.08, 0.6)
+    navBg:SetEdgeColor(0.3, 0.3, 0.3, 0.3)
+    navBg:SetEdgeTexture("", 1, 1, 1, 0)
+
+    local againBtn = WINDOW_MANAGER:CreateControl(nil, navRow, CT_LABEL)
+    againBtn:SetFont(FONT_SMALL)
+    againBtn:SetDimensions(70, NAV_ROW_H)
+    againBtn:SetAnchor(LEFT, navRow, LEFT, 4, 0)
+    againBtn:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
+    againBtn:SetVerticalAlignment(TEXT_ALIGN_CENTER)
+    againBtn:SetColor(0.7, 0.7, 0.7, 1)
+    againBtn:SetText("\194\171 Again")
+    againBtn:SetMouseEnabled(true)
+    againBtn:SetHandler("OnMouseUp", function(_, btn, upInside)
+        if upInside and btn == MOUSE_BUTTON_INDEX_LEFT then SoundBoard_PlayAgain() end
+    end)
+    againBtn:SetHandler("OnMouseEnter", function(self) self:SetColor(1, 1, 1, 1) end)
+    againBtn:SetHandler("OnMouseExit", function(self) self:SetColor(0.7, 0.7, 0.7, 1) end)
+
+    local nextBtn = WINDOW_MANAGER:CreateControl(nil, navRow, CT_LABEL)
+    nextBtn:SetFont(FONT_SMALL)
+    nextBtn:SetDimensions(70, NAV_ROW_H)
+    nextBtn:SetAnchor(RIGHT, navRow, RIGHT, -4, 0)
+    nextBtn:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
+    nextBtn:SetVerticalAlignment(TEXT_ALIGN_CENTER)
+    nextBtn:SetColor(0.7, 0.7, 0.7, 1)
+    nextBtn:SetText("Next \194\187")
+    nextBtn:SetMouseEnabled(true)
+    nextBtn:SetHandler("OnMouseUp", function(_, btn, upInside)
+        if upInside and btn == MOUSE_BUTTON_INDEX_LEFT then SoundBoard_PlayNext() end
+    end)
+    nextBtn:SetHandler("OnMouseEnter", function(self) self:SetColor(1, 1, 1, 1) end)
+    nextBtn:SetHandler("OnMouseExit", function(self) self:SetColor(0.7, 0.7, 0.7, 1) end)
+
+    nowPlayingLabel = WINDOW_MANAGER:CreateControl(nil, navRow, CT_LABEL)
+    nowPlayingLabel:SetFont(FONT_SMALL)
+    nowPlayingLabel:SetAnchor(LEFT, againBtn, RIGHT, 4, 0)
+    nowPlayingLabel:SetAnchor(RIGHT, nextBtn, LEFT, -4, 0)
+    nowPlayingLabel:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
+    nowPlayingLabel:SetVerticalAlignment(TEXT_ALIGN_CENTER)
+    nowPlayingLabel:SetColor(1, 0.84, 0, 1)
+    nowPlayingLabel:SetText("")
+
     -- Scroll container (using ZO_ScrollContainer virtual template)
-    local scrollOffset = HEADER_H + SEARCH_H + VOLUME_ROW_H + 24
+    local scrollOffset = HEADER_H + SEARCH_H + VOLUME_ROW_H + NAV_ROW_H + 28
     local scrollContainer = WINDOW_MANAGER:CreateControlFromVirtual(
         "SoundBoardScroll", mainWindow, "ZO_ScrollContainer")
     scrollContainer:SetAnchor(TOPLEFT, mainWindow, TOPLEFT, PAD, scrollOffset)
@@ -574,6 +661,10 @@ local function OnAddonLoaded(eventCode, addonName)
     EVENT_MANAGER:UnregisterForEvent(SB.name, EVENT_ADD_ON_LOADED)
 
     sv = ZO_SavedVars:NewAccountWide("SoundBoardSV", 1, GetWorldName(), defaults)
+
+    -- Keybinding display names
+    ZO_CreateStringId("SI_BINDING_NAME_SOUNDBOARD_PLAY_AGAIN", "Play Again")
+    ZO_CreateStringId("SI_BINDING_NAME_SOUNDBOARD_PLAY_NEXT", "Play Next")
 
     RegisterSlash()
 
